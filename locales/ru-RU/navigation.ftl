@@ -1,6 +1,10 @@
 ### Navigation, browsing and the library.
 
 nav-explore = Обзор
+nav-youtube = YouTube
+nav-youtube-search = Поиск видео на YouTube
+nav-youtube-hint = Войдите, чтобы видеть главную и подписки, или найдите любое видео на YouTube. Видео играют здесь без рекламы, а SponsorBlock пропускает спонсорские вставки.
+nav-youtube-subscriptions = Подписки
 nav-library = Медиатека
 nav-library-section = Медиатека › { $tab }
 nav-playlists = Плейлисты

@@ -51,6 +51,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         match &page {
             Page::Home => home(app, ui, now),
             Page::Explore => explore(app, ui, now),
+            Page::YouTube(q) => youtube(app, ui, q, now),
             Page::Mood(p) => mood(app, ui, p, now),
             Page::Search(q) => search(app, ui, q, now),
             Page::Album(id) | Page::Playlist(id) => collection(app, ui, id, now),
@@ -680,6 +681,74 @@ fn explore(app: &mut App, ui: &mut Ui, now: f64) {
     card_row(ui, "ex-charts", crate::tr!("nav-charts"), &e.charts, &mut app.actions);
     for g in &e.moods {
         mood_grid(ui, g, &mut app.actions);
+    }
+}
+
+/// Regular YouTube: the account's Home and Subscriptions, a search box of its own, and
+/// the videos listed, which play one at a time (a radio from one would queue songs).
+fn youtube(app: &mut App, ui: &mut Ui, feed: &crate::youtube::Feed, now: f64) {
+    use crate::youtube::Feed;
+    page_title(ui, crate::tr!("nav-youtube"));
+    ui.add_space(10.0);
+    let mut go = None;
+    ui.horizontal(|ui| {
+        for (to, label) in [(Feed::Home, crate::tr!("settings-home")), (Feed::Subscriptions, crate::tr!("nav-youtube-subscriptions"))] {
+            if pill(ui, label, None, *feed == to).clicked() && *feed != to {
+                go = Some(to);
+            }
+        }
+    });
+    let field = super::text_field(ui, "", &mut app.youtube_text, false, crate::tr!("nav-youtube-search"));
+    let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+    let typed = app.youtube_text.trim().to_owned();
+    if entered && !typed.is_empty() {
+        go = Some(Feed::Search(typed));
+    }
+    if let Some(to) = go.filter(|to| to != feed) {
+        app.go(Page::YouTube(to));
+        return;
+    }
+    ui.add_space(14.0);
+    if feed.personal() && !app.logged_in {
+        ui.label(RichText::new(crate::tr!("nav-youtube-hint")).font(theme::regular(15.0)).color(theme::text_dim()));
+        return;
+    }
+    if app.youtube.as_ref().is_none_or(|y| y.feed != *feed) {
+        placeholder(app, ui, now, 2, CARD);
+        return;
+    }
+    let rows = Rows::new(app, now);
+    let current = app.playing_song();
+    let Some(y) = &app.youtube else { return };
+    if y.videos.is_empty() && y.more.is_none() {
+        ui.label(RichText::new(crate::tr!("nav-no-results")).font(theme::bold(24.0)));
+        return;
+    }
+    let acts = &mut app.actions;
+    let g = arrive::group(ui, ("youtube", feed));
+    for (i, t) in y.videos.iter().enumerate() {
+        ui.push_id(("youtube", i), |ui| {
+            let o = RowOpts { plays_col: true, ..rows.opts(&app.liked, t, None, false) };
+            if arrive::item(ui, g, i, 10.0, |ui| track_row(ui, t, &o, acts)).clicked() {
+                acts.push(if current.is(&t.id) { Action::TogglePlay } else { Action::Play(vec![t.clone()], 0) });
+            }
+        });
+    }
+    // The next page is asked for once the rows still to come are less than a screen away.
+    let mut load = None;
+    if let Some(token) = &y.more {
+        let top = ui.cursor().top();
+        widgets::skeleton_rows(ui, now, 2);
+        let near = Rect::from_x_y_ranges(ui.max_rect().x_range(), top - 600.0..=ui.cursor().top());
+        if !y.more_loading && ui.is_rect_visible(near) {
+            load = Some(token.clone());
+        }
+    }
+    if let Some(token) = load {
+        if let Some(y) = &mut app.youtube {
+            y.more_loading = true;
+        }
+        app.backend.request(crate::backend::Req::YouTube { feed: feed.clone(), token: Some(token) });
     }
 }
 

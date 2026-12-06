@@ -35,6 +35,8 @@ pub enum Req {
     HomeMore(String),
     MoreQuickPicks(String),
     Explore(Vec<String>),
+    /// Regular YouTube: a feed's or a search's videos, or the page after `token`.
+    YouTube { feed: crate::youtube::Feed, token: Option<String> },
     /// A Moods & genres category, by its browse params.
     Mood(String),
     Search(String),
@@ -172,6 +174,7 @@ impl Req {
             Req::Home(_) | Req::HomeMore(_) => crate::tr!("settings-home"),
             Req::MoreQuickPicks(_) => crate::tr!("nav-quick-picks"),
             Req::Explore(_) => crate::tr!("nav-explore"),
+            Req::YouTube { .. } => crate::tr!("nav-youtube"),
             Req::Mood(_) => crate::tr!("nav-mood-genres"),
             Req::Search(_) | Req::SearchSignedOut(_) | Req::SearchIn { .. } | Req::SearchMore { .. } => crate::tr!("settings-search"),
             Req::Suggest { .. } => crate::tr!("settings-search"),
@@ -510,6 +513,8 @@ pub enum Resp {
     HomeMore(ytm::HomePage),
     QuickPicksMore { seed: String, tracks: Vec<Track> },
     Explore(Explore),
+    /// Regular YouTube's videos for `feed`; `after` is the token this page came by.
+    YouTube { feed: crate::youtube::Feed, after: Option<String>, found: crate::youtube::Found },
     Mood(ytm::MoodPage),
     Search(SearchResults),
     /// A search of your library or your uploads (`SearchResults::scope`).
@@ -1519,6 +1524,14 @@ impl Backend {
                     Resp::QuickPicksMore { seed, tracks }
                 }
                 Req::Explore(preferred_artists) => self.explore(&preferred_artists, me).await?,
+                Req::YouTube { feed, token } => {
+                    let l = api.locale();
+                    let found = match &feed {
+                        crate::youtube::Feed::Search(query) => crate::youtube::search(&self.http(), query, token.as_deref(), l.hl, l.gl).await?,
+                        personal => crate::youtube::feed(api, personal, token.as_deref()).await?,
+                    };
+                    Resp::YouTube { feed, after: token, found }
+                }
                 Req::Mood(params) => Resp::Mood(ytm::mood(api, &params, me).await?),
                 Req::Search(query) => self.search(query, me).await?,
                 Req::SearchSignedOut(query) => self.search(query, false).await?,

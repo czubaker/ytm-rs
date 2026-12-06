@@ -62,6 +62,7 @@ mod ui;
 mod update;
 mod video;
 mod webmusic;
+mod youtube;
 mod ytdlp;
 mod ytm;
 mod vault;

@@ -1,6 +1,10 @@
 ### Navigation, browsing and the library.
 
 nav-explore = Explore
+nav-youtube = YouTube
+nav-youtube-search = Search YouTube videos
+nav-youtube-hint = Sign in to see your Home and Subscriptions, or search for any video on YouTube. Videos play here without ads, and SponsorBlock skips sponsor segments.
+nav-youtube-subscriptions = Subscriptions
 nav-library = Library
 nav-library-section = Library › { $tab }
 nav-playlists = Playlists

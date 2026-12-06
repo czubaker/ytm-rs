@@ -81,6 +81,8 @@ pub use queue::Repeat;
 pub enum Page {
     Home,
     Explore,
+    /// Regular YouTube: the account's Home or Subscriptions, or a search of its videos.
+    YouTube(crate::youtube::Feed),
     /// A Moods & genres category, by its browse params.
     Mood(String),
     Library(LibTab),
@@ -93,6 +95,15 @@ pub enum Page {
     Transfer,
     /// Listen together.
     Jam,
+}
+
+/// A regular YouTube search's videos so far.
+pub struct YouTubeFound {
+    pub feed: crate::youtube::Feed,
+    pub videos: Vec<crate::model::Track>,
+    /// The token for the videos after these, while there are more.
+    pub more: Option<String>,
+    pub more_loading: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Hash, Debug)]
@@ -575,6 +586,9 @@ pub struct App {
     /// The Home last asked for is a mood's, not the plain feed (kept for the next launch).
     home_mood: bool,
     explore: Option<Explore>,
+    /// Regular YouTube: the search shown, and what's typed in its box.
+    youtube: Option<YouTubeFound>,
+    youtube_text: String,
     /// The Moods & genres category last opened.
     mood: Option<crate::ytm::MoodPage>,
     search: Option<SearchResults>,
@@ -1163,6 +1177,8 @@ impl App {
             home: None,
             home_loading: true,
             explore: None,
+            youtube: None,
+            youtube_text: String::new(),
             mood: None,
             search: None,
             search_scope: Default::default(),
@@ -1671,6 +1687,8 @@ impl App {
                 Some(Req::Home(None))
             }
             Page::Explore => Some(Req::Explore(self.preferred_artist_ids())),
+            // A feed is asked for afresh on each visit; a search keeps what it found.
+            Page::YouTube(f) if (self.logged_in && f.personal()) || (!f.personal() && self.youtube.as_ref().is_none_or(|y| &y.feed != f)) => Some(Req::YouTube { feed: f.clone(), token: None }),
             Page::Mood(p) if self.mood.as_ref().is_none_or(|m| &m.params != p) => Some(Req::Mood(p.clone())),
             Page::Search(q) if self.search.as_ref().is_none_or(|s| &s.query != q) => Some(self.search_req(q)),
             Page::Album(id) | Page::Playlist(id) => {
@@ -1705,6 +1723,7 @@ impl App {
         let cached = match &self.page {
             Page::Home => self.home.is_some(),
             Page::Explore => self.explore.is_some(),
+            Page::YouTube(f) => self.youtube.as_ref().is_some_and(|y| &y.feed == f),
             Page::Mood(p) => self.mood.as_ref().is_some_and(|m| &m.params == p),
             Page::Album(id) | Page::Playlist(id) => self.opened(id).is_some(),
             Page::Artist(id) => self.artist.as_ref().is_some_and(|a| &a.id == id),

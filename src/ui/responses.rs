@@ -224,6 +224,24 @@ impl App {
                 self.explore = Some(e);
                 self.loading = false;
             }
+            Resp::YouTube { feed, after: None, found } => {
+                if self.page == Page::YouTube(feed.clone()) {
+                    self.loading = false;
+                    self.youtube = Some(super::YouTubeFound { feed, videos: found.videos, more: found.more, more_loading: false });
+                }
+            }
+            Resp::YouTube { feed, after: Some(token), found } => {
+                // The page after the one shown, not one of a search since replaced.
+                if let Some(y) = &mut self.youtube
+                    && y.feed == feed
+                    && y.more.as_deref() == Some(token.as_str())
+                {
+                    let new: Vec<_> = found.videos.into_iter().filter(|v| !y.videos.iter().any(|h| h.id == v.id)).collect();
+                    y.videos.extend(new);
+                    y.more = found.more;
+                    y.more_loading = false;
+                }
+            }
             Resp::Mood(m) => {
                 if self.page == Page::Mood(m.params.clone()) {
                     self.loading = false;

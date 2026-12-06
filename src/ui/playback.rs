@@ -734,6 +734,8 @@ impl App {
     pub(super) fn top_up(&mut self) {
         if self.autoplay && self.radio_pending.is_none() && !self.jam.guest() && self.queue.fill.is_none() && self.queue.at_end() && self.queue.repeat != Repeat::All
             && let Some(t) = self.current().cloned()
+            // A regular YouTube video's radio would be songs: it plays alone.
+            && !t.youtube
         {
             self.ask_radio(t, None);
             self.radio_top_up = Some(self.radio_asks);

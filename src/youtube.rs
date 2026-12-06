@@ -116,6 +116,7 @@ fn video(r: &Value) -> Option<Track> {
         thumbs,
         plays: r["viewCountText"]["simpleText"].as_str().and_then(count),
         video: true,
+        youtube: true,
         ..Default::default()
     })
 }
@@ -149,6 +150,7 @@ fn lockup(l: &Value) -> Option<Track> {
         thumbs,
         plays: part(1).and_then(count),
         video: true,
+        youtube: true,
         ..Default::default()
     })
 }

@@ -60,6 +60,10 @@ pub struct Track {
     /// as the song YouTube Music matched it to, and the like is the video's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stands_for: Option<String>,
+    /// From regular YouTube, not YouTube Music: a video of any kind, which has no radio
+    /// of songs to play after it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub youtube: bool,
 }
 
 impl Track {

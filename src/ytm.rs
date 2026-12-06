@@ -2028,15 +2028,27 @@ pub async fn dislike(api: &Api, video_id: &str) -> anyhow::Result<()> {
 /// `sts` is the current player's signatureTimestamp. Without it YouTube answers
 /// UNPLAYABLE ("The page needs to be reloaded") and leaves the stats URL out.
 pub async fn report_play(api: &Api, video_id: &str, sts: Option<u32>) -> anyhow::Result<Watchtime> {
-    let player = api.call_signed_in("player", report_play_body(video_id, sts)).await?;
+    let mut player = api.call_signed_in("player", report_play_body(video_id, sts)).await?;
+    // A regular YouTube video isn't one YouTube Music plays (UNPLAYABLE, no stats URL):
+    // youtube.com's own player has it, and the play lands in the same watch history.
+    let youtube = player["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"].as_str().is_none();
+    if youtube {
+        player = api.call_youtube_signed_in("player", report_play_body(video_id, sts)).await?;
+    }
     let tracking = &player["playbackTracking"];
     let url = tracking["videostatsPlaybackUrl"]["baseUrl"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("no playback tracking URL ({})", player["playabilityStatus"]["status"].as_str().unwrap_or("?")))?;
     let cpn = cpn();
-    api.get_signed_in(url, &[("ver", "2"), ("c", "WEB_REMIX"), ("cpn", &cpn)]).await?;
+    let query = [("ver", "2"), ("c", if youtube { "WEB" } else { "WEB_REMIX" }), ("cpn", cpn.as_str())];
+    if youtube {
+        api.get_youtube_signed_in(url, &query).await?;
+    } else {
+        api.get_signed_in(url, &query).await?;
+    }
     Ok(Watchtime {
         url: tracking["videostatsWatchtimeUrl"]["baseUrl"].as_str().map(str::to_owned),
+        youtube,
         cpn,
         flush_at: arr(&tracking["videostatsScheduledFlushWalltimeSeconds"]).iter().filter_map(Value::as_u64).collect(),
         flush_every: tracking["videostatsDefaultFlushIntervalSeconds"].as_u64().filter(|&s| s > 0).unwrap_or(40),
@@ -2054,6 +2066,8 @@ fn report_play_body(video_id: &str, sts: Option<u32>) -> Value {
 /// One play's listening-time reports: where they go and when the web player sends them.
 pub struct Watchtime {
     url: Option<String>,
+    /// Reported as youtube.com's player, not YouTube Music's.
+    youtube: bool,
     cpn: String,
     /// Seconds after the start for the first reports (10, 20, 30), then one every `flush_every`.
     pub flush_at: Vec<u64>,
@@ -2065,11 +2079,11 @@ pub struct Watchtime {
 pub async fn report_watchtime(api: &Api, w: &Watchtime, from: f64, to: f64, elapsed: f64, last: bool) -> anyhow::Result<()> {
     let Some(url) = &w.url else { return Ok(()) };
     let (st, et, rt) = (format!("{from:.3}"), format!("{to:.3}"), format!("{elapsed:.3}"));
-    let mut query = vec![("ver", "2"), ("c", "WEB_REMIX"), ("cpn", w.cpn.as_str()), ("cmt", et.as_str()), ("st", st.as_str()), ("et", et.as_str()), ("rt", rt.as_str()), ("state", if last { "paused" } else { "playing" })];
+    let mut query = vec![("ver", "2"), ("c", if w.youtube { "WEB" } else { "WEB_REMIX" }), ("cpn", w.cpn.as_str()), ("cmt", et.as_str()), ("st", st.as_str()), ("et", et.as_str()), ("rt", rt.as_str()), ("state", if last { "paused" } else { "playing" })];
     if last {
         query.push(("final", "1"));
     }
-    api.get_signed_in(url, &query).await
+    if w.youtube { api.get_youtube_signed_in(url, &query).await } else { api.get_signed_in(url, &query).await }
 }
 
 /// A client playback nonce: 16 characters from the web player's alphabet.
@@ -2548,6 +2562,7 @@ fn two_row(r: &Value) -> Option<Card> {
             video: has_video(&[nav]),
             explicit: explicit(&r["subtitleBadges"]),
             stands_for: None,
+            youtube: false,
         })
     } else if let Some(playlist) = nav["watchPlaylistEndpoint"]["playlistId"].as_str() {
         Target::Playlist(playlist.to_owned())
@@ -2755,7 +2770,7 @@ fn list_item(r: &Value) -> Option<Track> {
     let track_nr = text(&r["index"]).and_then(|n| n.parse().ok());
     let stands_for = like_target(&r["menu"]).filter(|v| *v != id);
     note_library_toggle(&id, &r["menu"]);
-    Some(Track { id, title, artists, album, duration, thumbs: thumbs(&r["thumbnail"]["musicThumbnailRenderer"]), track_nr, plays, music_video, video, explicit: explicit(&r["badges"]), stands_for })
+    Some(Track { id, title, artists, album, duration, thumbs: thumbs(&r["thumbnail"]["musicThumbnailRenderer"]), track_nr, plays, music_video, video, explicit: explicit(&r["badges"]), stands_for, youtube: false })
 }
 
 /// The video a row's menu likes or unlikes. In Liked Music, a video liked on YouTube is
@@ -2799,6 +2814,7 @@ fn panel_item(r: &Value) -> Option<Track> {
         video: has_video(&[&r["navigationEndpoint"]]),
         explicit: explicit(&r["badges"]),
         stands_for: None,
+        youtube: false,
     })
 }
 

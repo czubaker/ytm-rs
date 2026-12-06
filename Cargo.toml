@@ -132,6 +132,11 @@ strip = true
 # must fail that request, not close the app.
 panic = "unwind"
 
+# The app's own code too: unoptimized, turning a decoded picture into pixels (video.rs)
+# is slower than the video plays, and the picture starts over every few seconds.
+[profile.dev]
+opt-level = 1
+
 # Keep debug builds usable: optimize dependencies (decoders, egui) even in dev.
 [profile.dev.package."*"]
 opt-level = 2
